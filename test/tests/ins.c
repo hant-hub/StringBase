@@ -1,7 +1,7 @@
 #define CU_IMPL
 #include <cutils.h>
 
-#define STRBASE_IMPL
+//#define STRBASE_IMPL
 #include <strbase.h>
 
 int main() {
@@ -19,7 +19,6 @@ int main() {
 
     assert(s != STRBASE_INAVLID_STR);
     assert(s == s1);
-    assert(data->refs[s] == 2);
 
 
     printlog("Internal Table State:\n");
@@ -27,8 +26,8 @@ int main() {
         if (data->meta[i] == -1)
             printlog("\tempty\n");
         else
-            printlog("\t(%s,%d)\t%d\n", GetStr(data, data->stridx[i]),
-                     data->meta[i], data->refs[data->stridx[i]]);
+            printlog("\t(%s,%d)\n", GetStr(data, data->stridx[i]),
+                     data->meta[i]);
     }
 
 

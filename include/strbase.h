@@ -33,10 +33,8 @@ typedef struct StrBase {
 
     // Stable Storage (index stability)
     SString *strstore;
-    u32 *refs;
-    u32 *freeslots; // free list
 
-    u32 freesize;
+    u32 strsize;
     u32 maxslots;
 } StrBase;
 
@@ -44,8 +42,6 @@ typedef struct StrBase {
 
 StrID StrBaseAdd(StrBase *base, SString s);
 SString StrBaseGet(StrBase *base, StrID s);
-void StrBaseDel(StrBase *base, StrID s);
-
 void StrBaseFree(StrBase *base);
 
 #ifdef STRBASE_IMPL
@@ -114,27 +110,19 @@ static void HashResize(StrBase *base) {
 // dyn array
 
 static u32 AllocSlot(StrBase *base) {
-    if (base->freesize == 0) {
+    if (base->strsize >= base->maxslots) {
         u32 oldsize = base->maxslots;
         base->maxslots = base->maxslots ? base->maxslots * 2 : STRBASE_MIN_SIZE;
 
         base->strstore = Realloc(base->mem, base->strstore, oldsize * sizeof(SString),
                                  base->maxslots * sizeof(SString));
+
         memset(&base->strstore[oldsize], 0, (base->maxslots - oldsize) * sizeof(SString));
-
-        base->refs =
-            Realloc(base->mem, base->refs, oldsize * sizeof(u32), base->maxslots * sizeof(u32));
-
-        base->freeslots = Realloc(base->mem, base->freeslots, oldsize * sizeof(u32),
-                                  base->maxslots * sizeof(u32));
-
-        for (u32 i = oldsize; i < base->maxslots; i++) { base->freeslots[base->freesize++] = i; }
     }
 
-    return base->freeslots[--base->freesize];
+    return base->strsize++;
 }
 
-// TODO(ELI): Deletion
 
 // Will copy string into internally managed table
 // free string memory afterward
@@ -156,7 +144,6 @@ StrID StrBaseAdd(StrBase *base, SString s) {
             base->stridx[idx] = slot;
 
             base->strstore[slot] = Sstrdup(base->mem, s);
-            base->refs[slot] = 1;
 
             return slot;
         }
@@ -169,7 +156,6 @@ StrID StrBaseAdd(StrBase *base, SString s) {
         if (Sstrcmp(s, base->strstore[base->stridx[idx]])) {
             // duplicate
             base->hashsize--;
-            base->refs[base->stridx[idx]]++;
             return base->stridx[idx];
         }
 
@@ -188,7 +174,6 @@ StrID StrBaseAdd(StrBase *base, SString s) {
         base->stridx[idx] = slot;
 
         base->strstore[slot] = Sstrdup(base->mem, s);
-        base->refs[slot] = 1;
 
         counter = tmpcounter;
         out = slot;
@@ -225,60 +210,6 @@ StrID StrBaseAdd(StrBase *base, SString s) {
 // Returns Zero on miss (this should never happen)
 SString StrBaseGet(StrBase *base, StrID s) { return (SString){0}; }
 
-// Decrement reference counter (free when zero)
-void StrBaseDel(StrBase *base, StrID key) {
-    SString s = GetStr(base, key);
-
-    u32 idx = FNVHash32((u8 *)s.data, s.len) % base->hashcap;
-    u32 counter = 0;
-
-    for (u32 i = 0; i < base->hashcap; i++) {
-        if (base->meta[idx] == STRBASE_INAVLID_STR) {
-            // empty
-            return;
-        }
-
-        if (base->meta[idx] < counter) {
-            // steal
-            return;
-        }
-
-        if (Sstrcmp(s, GetStr(base, base->stridx[idx]))) {
-            // match
-            base->refs[base->stridx[idx]]--;
-            if (!base->refs[base->stridx[idx]])
-                break;
-            return;
-        }
-
-        idx = (idx + 1) % base->hashcap;
-        counter++;
-    }
-    // free memory
-    {
-        base->hashsize--;
-
-        StrID key = base->stridx[idx];
-        base->freeslots[base->freesize++] = key;
-
-        Free(base->mem, base->strstore[key].data, base->strstore[key].len);
-        base->strstore[key] = (SString){};
-        base->refs[key] = 0;
-    }
-
-    while (base->meta[idx] != STRBASE_INAVLID_STR) {
-        u32 next = (idx + 1) % base->hashcap;
-        if (!base->meta[next])
-            break;
-
-        base->meta[idx] = base->meta[next];
-        base->stridx[idx] = base->stridx[next];
-
-        idx = next;
-    }
-    base->meta[idx] = STRBASE_INAVLID_STR;
-    base->stridx[idx] = 0;
-}
 
 void StrBaseFree(StrBase *base) {
     for (u32 i = 0; i < base->maxslots; i++) {
@@ -286,8 +217,6 @@ void StrBaseFree(StrBase *base) {
     }
 
     Free(base->mem, base->strstore, base->maxslots * sizeof(SString));
-    Free(base->mem, base->refs, base->maxslots * sizeof(u32));
-    Free(base->mem, base->freeslots, base->maxslots * sizeof(u32));
 
     Free(base->mem, base->stridx, base->hashcap * sizeof(u32));
     Free(base->mem, base->meta, base->hashcap * sizeof(u32));

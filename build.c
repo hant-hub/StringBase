@@ -79,12 +79,12 @@ int main(int argc, char *argv[]) {
         //    sb_export_command();
         //}
 
-        sb_CMD() {
-            sb_cmd_main("ar");
-            sb_cmd_opt("rcs");
-            sb_cmd_arg("build/strbase.a");
-            sb_cmd_arg("build/strbase.o");
-        }
+        // sb_CMD() {
+        //     sb_cmd_main("ar");
+        //     sb_cmd_opt("rcs");
+        //     sb_cmd_arg("build/strbase.a");
+        //     sb_cmd_arg("build/strbase.o");
+        // }
 
         sb_fence();
 
@@ -95,10 +95,12 @@ int main(int argc, char *argv[]) {
                 continue;
             sb_EXEC() {
                 sb_add_file(test);
-                sb_add_file("build/strbase.a");
+                // sb_add_file("build/strbase.a");
 
                 sb_add_include_path("include/");
                 sb_add_include_path("lib/include");
+
+                sb_add_flag("DSTRBASE_IMPL");
 
                 sb_add_flag("g");
                 sb_add_flag("fsanitize=address");
